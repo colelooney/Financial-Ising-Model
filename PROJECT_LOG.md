@@ -642,3 +642,37 @@ For A3: implement 3a.
 - `stylized_facts/src/ising_market/model.py`, `stylized_facts/scripts/compare_return_models.py`
 - `stylized_facts/tests/test_spin_known.py` (xfail marker removed)
 - `stylized_facts/README.md`, `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`
+
+## 2026-11-26: fix A4 (4a), A5 (5a), A6 (6b, test redefined)
+
+### Prompt
+
+For A4: implement 4a. For A5: implement 5a. For A6: implement 6b and redefine that test.
+
+### Steps
+
+1. A4: `build_empirical_J` (model.py) issues a `UserWarning` naming every stock whose row of J is all zero after thresholding (`import warnings` added). `freeze_data.network_table` builds J at thresholds up to 0.6 on purpose and already reports the isolated count, so it suppresses the warning there.
+2. A5: `FinancialIsingModel.rolling_susceptibility` returns N·var(m)/T per window (fluctuation–dissipation, M = N m), using the current `self.T`. The comment says this is exact only at fixed T.
+3. A6 (6b): removed the `target_vol` argument, its print, the dead `kurtosis_by_T0` / `m_std_by_T0` dicts and an unused `N` from `calibrate_parameters`; rewrote the docstring (calibrates T0, k, σ0; the return scale is not calibrated). All callers pass arguments by keyword and none passed `target_vol`.
+4. Redefined `test_calibration_returns_kappa` as `test_calibration_does_not_claim_a_return_scale` (at the user's request): no `target_vol` parameter, no "derives/calibrated kappa" in the docstring, no `kappa` key, and `T0`, `k`, `sigma0` returned.
+5. Removed the A4 and A5 xfail markers (test bodies unchanged). Updated README (κ note), REPORT (κ note) and FAILURE_PLAN.md statuses.
+
+### Commands run
+
+| Command | Output |
+|---|---|
+| `uv run pytest stylized_facts/tests -q` | 104 passed, 28 xfailed in 29 s (was 101 / 31) |
+| `uv run pytest stylized_facts/tests -q -W error::UserWarning` | 3 tests emit the new warning, all real isolated stocks: the 1-stock J, the A4 test's 2 noise stocks, and 50 iid stocks in the Marchenko–Pastur test |
+| `uv run ruff check …/model.py --statistics`, before / after | 40 → 37 findings (three F841 dead variables gone; nothing new). Edited tests and freeze_data.py: all checks passed. |
+
+### Impact
+
+- No committed result changes: J, the calibration and the deployed model are unchanged; `rolling_susceptibility` is legacy and unused by the pipeline.
+- `calibrate_parameters(..., target_vol=...)` now raises TypeError. No caller in the repo passes it.
+- Runs at a threshold of 0.5 or higher on us100 will print the isolated-stock warning (6 stocks at 0.5, 36 at 0.6).
+
+### Files changed
+
+- `stylized_facts/src/ising_market/model.py`, `stylized_facts/scripts/freeze_data.py`
+- `stylized_facts/tests/test_calibration.py` (A6 test redefined), `stylized_facts/tests/test_edge_cases.py` (two xfail markers removed)
+- `stylized_facts/README.md`, `stylized_facts/REPORT.md`, `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`

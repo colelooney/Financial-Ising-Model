@@ -141,6 +141,8 @@ and Metropolis accepts every attempt (min(1, e⁰) = 1). It flips every time it 
 | 4b | Drop isolated stocks and return the kept tickers. | Same. | Changes N and the order of stocks, so tickers, sectors and figures must follow. Larger change; fails the test unless it also warns. |
 | 4c | Keep them, attached to the market mode with a weak coupling. | Real stocks are never fully uncorrelated with the market. | Changes the model by hand; not recommended. |
 
+**Status (2026-11-26): 4a implemented.** `build_empirical_J` warns (`UserWarning`) with the count and names of stocks that have no coupling above the threshold. `freeze_data.network_table`, which builds J at high thresholds on purpose and already counts isolated stocks, suppresses it. xfail marker removed. No result changes (J is unchanged).
+
 ### 5. A5: `rolling_susceptibility` returns var(m), not a susceptibility
 **Test:** `test_edge_cases.py::test_rolling_susceptibility_is_n_var_over_T`
 **Point of error:** `model.py:290-300`.
@@ -151,6 +153,8 @@ and Metropolis accepts every attempt (min(1, e⁰) = 1). It flips every time it 
 |---|---|---|---|
 | 5a | Return `N * var(m_window) / self.T`. | Fluctuation–dissipation: χ = β(⟨M²⟩−⟨M⟩²)/N with M = N m, so χ = N var(m)/T. | Legacy only; no pipeline change. Passes the test. Under feedback (α > 0) T moves and detailed balance fails (REVIEW B3), so this is only an analogy there; document it. |
 | 5b | Rename to `rolling_var_m` and add a separate `rolling_chi`. | var(m) is itself the standard early-warning indicator (critical slowing down), so keep it under an honest name. | Fails the test unless `rolling_susceptibility` also changes. Relevant for `early_warning`, which must reimplement rather than import it. |
+
+**Status (2026-11-26): 5a implemented.** `rolling_susceptibility` returns N·var(m)/T over each window, using the current `self.T` (exact only at fixed T; comment says so). xfail marker removed.
 
 ### 6. A6: `calibrate_parameters` says it derives κ but doesn't
 **Test:** `test_calibration.py::test_calibration_returns_kappa`
@@ -163,6 +167,8 @@ and Metropolis accepts every attempt (min(1, e⁰) = 1). It flips every time it 
 | 6b | Remove `target_vol`, the dead dicts and the κ claim from the docstring. | Honest about what is calibrated. | **Test conflict**: the test asserts `"kappa" in res`. |
 
 **Recommendation:** your decision. 6b matches what the project actually does; 6a matches the test.
+
+**Status (2026-11-26): 6b implemented.** `target_vol`, the dead `kurtosis_by_T0`/`m_std_by_T0` dicts and an unused `N` are removed; the docstring now says T0, k and σ0 are calibrated and the return scale is not. `sigma_empirical` is still reported. The test is redefined as `test_calibration_does_not_claim_a_return_scale`: no `target_vol` parameter, no "derives/calibrated kappa" in the docstring, no `kappa` key, and T0, k, σ0 returned. README and REPORT notes updated.
 
 ---
 

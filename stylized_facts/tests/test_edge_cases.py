@@ -101,9 +101,6 @@ def test_robust_se_near_a_bound(gx):
 # ----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="REVIEW A4: isolated stocks (degree 0) are kept silently and then flip "
-                          "on every attempt")
 def test_isolated_stocks_are_flagged(im):
     g = np.random.default_rng(5)
     f = g.standard_normal((500, 1))
@@ -162,8 +159,6 @@ def test_plot_with_one_alpha(im, tmp_path, monkeypatch):
     im.plot_return_distributions(N=10, n_sweeps=30, alphas=(0.0,))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="REVIEW A5: rolling_susceptibility returns var(m), not N var(m) / T")
 def test_rolling_susceptibility_is_n_var_over_T(im):
     model = legacy(im, T0=2.0)
     g = np.random.default_rng(6)

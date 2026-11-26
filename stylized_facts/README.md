@@ -199,5 +199,5 @@ Settings in `scripts/garch_x_breadth.py`. Returns are in percent.
 ### Gaps found while writing this table
 
 - No script in the repo writes `data/rets_2005_2007.pkl` or `data/J_2005_2007.npy`, the default inputs of `make_figures.py`. `calibrate_real.py` writes `data/rets_big.pkl` and `data/J_big.npy` instead. Both pairs exist in the local `data/`, so the 2005–2007 files were made some other way.
-- κ is not calibrated: `calibrate_parameters` takes `target_vol` but doesn't use it.
+- κ is not calibrated. Every downstream statistic is scale-free; `calibrate_parameters` no longer takes the unused `target_vol` (REVIEW A6).
 - `model.py`'s command-line flags are parsed but have no effect.

@@ -212,15 +212,22 @@ def test_pilot_runs_do_not_depend_on_the_rest_of_the_grid(im, tiny):
         np.testing.assert_array_equal(x, y)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="REVIEW A6: calibrate_parameters does not return kappa (target_vol is "
-                          "unused)")
-def test_calibration_returns_kappa(im, tiny):
+def test_calibration_does_not_claim_a_return_scale(im, tiny):
+    """REVIEW A6 (option 6b): kappa is not calibrated, so calibrate_parameters must not take a
+    target volatility, return a kappa, or say in its docstring that it derives one. It returns
+    the parameters it does calibrate: T0, k and sigma0."""
+    import inspect
+    import re
+
+    assert "target_vol" not in inspect.signature(im.calibrate_parameters).parameters
+    assert not re.search(r"deriv\w*\s+kappa|calibrated\s+kappa",
+                         im.calibrate_parameters.__doc__, re.IGNORECASE)
     J, lam = tiny
     with np.errstate(all="ignore"):
         res = im.calibrate_parameters(fake_rets(6), J, T0_search=np.array([lam, 1.2 * lam]),
                                       n_pilot=2_000, n_burn=200, n_seeds=2)
-    assert "kappa" in res
+    assert "kappa" not in res
+    assert {"T0", "k", "sigma0"} <= set(res)
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError,

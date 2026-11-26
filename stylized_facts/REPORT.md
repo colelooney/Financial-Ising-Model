@@ -292,7 +292,7 @@ if cal["T0"] is not None:
 - **Unfinished pieces of the old code:**
   - the CLI flags do nothing yet;
   - the `plot_*` helpers predate the calibration: they use one sweep per step and no calibrated σ0;
-  - κ is not calibrated (`target_vol` is unused).
+  - κ is not calibrated (the unused `target_vol` argument was removed on 2026-11-26).
 - **No tests in the repository yet.** `pyproject.toml` points pytest at `tests/`, which is currently git-ignored.
 
 ## Next steps

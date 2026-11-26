@@ -14,6 +14,7 @@ import networkx as nx
 from scipy import stats
 import yfinance as yf
 import os
+import warnings
 import pandas as pd
 from numba import njit
 
@@ -288,15 +289,14 @@ class FinancialIsingModel:
                 't_dof': nu,   'vol_ac': vol_ac, 'ret_ac': ret_ac}
     
     def rolling_susceptibility(self, window=50):
-        # chi = (⟨m²⟩ - ⟨m⟩²) / T   — peaks near the critical point
-        # Rising chi = more correlated agents = rising systemic fragility
+        # Per-spin susceptibility from fluctuation-dissipation: chi = (<M^2> - <M>^2) / (N T)
+        # = N var(m) / T, with M = N m (REVIEW A5). Peaks near the critical point.
+        # Uses the current self.T for every window, so it is exact only at fixed T (alpha = 0);
+        # with feedback T moves and detailed balance fails, so chi is only an analogy there.
         chi_ts = []
-        m_ts   = [np.mean(s) for s in self.spin_hist]
+        m_ts   = np.array([np.mean(s) for s in self.spin_hist])
         for t in range(window, len(m_ts)):
-            window_m = m_ts[t-window:t]
-            chi = (np.mean(np.array(window_m)**2) -
-                np.mean(window_m)**2)
-            chi_ts.append(chi)
+            chi_ts.append(self.N * np.var(m_ts[t-window:t]) / self.T)
         return np.array(chi_ts)
 
 def plot_return_distributions(N=50, T0=1.0, kappa=0.2, n_sweeps=5000,
@@ -533,6 +533,15 @@ def build_empirical_J(rets, threshold=0.3,normalize=True,verbose=True):
         if len(nonzero) > 0:
             J = J * (0.1 / nonzero.mean())
 
+
+    # an isolated stock has zero local field, so Metropolis flips it on every attempt (dE = 0):
+    # pure noise in m that doesn't depend on T (REVIEW A4)
+    isolated = np.flatnonzero(np.count_nonzero(J, axis=1) == 0)
+    if len(isolated) > 0:
+        names = [str(c) for c in np.asarray(rets.columns)[isolated]]
+        warnings.warn(f"{len(isolated)} of {N} stocks have no coupling above threshold "
+                      f"{threshold} and will flip on every attempt: {names}",
+                      UserWarning, stacklevel=2)
 
     n_edges = np.count_nonzero(J) // 2
     density = n_edges / (N * (N - 1) / 2)
@@ -835,24 +844,22 @@ def select_T0(T0_table,
 
     return result
 
-def calibrate_parameters(rets, J_empirical, target_vol=0.01,
+def calibrate_parameters(rets, J_empirical,
                           T0_search=None, n_pilot=10000, n_seeds=8,
                           n_burn=2000,seed=42,window=20):
     """
-    Derives kappa and T0 from real return data.
+    Calibrates T0, the clock k (sweeps per day) and sigma0 from pilot runs at alpha = 0.
 
-    target_vol: daily vol to match (S&P500 ≈ 0.01 per day)
     T0_search:  list of T0 values to scan; auto-set if None
     n_pilot:    sweeps per pilot run
 
-    Returns dict with calibrated kappa, T0, sigma0, and diagnostics.
+    Returns dict with T0, k, sigma0 and diagnostics. The return scale (r = scale * m) is not
+    calibrated here: every downstream statistic is scale-free, so it is left to the caller
+    (REVIEW A6). rets is used only for the reported mean daily vol (sigma_empirical).
     """
-    N = J_empirical.shape[0]
-
-    # --- Step 1: measure empirical baseline vol ---
+    # --- Step 1: measure empirical baseline vol (reported only) ---
     sigma_empirical = rets.std().mean()   # mean daily vol across tickers
     print(f"\nEmpirical mean daily vol: {sigma_empirical:.4f}")
-    print(f"Target vol:               {target_vol:.4f}")
 
     # --- Step 2: scan T0 across the crossover ---
     # Returns are kappa*m, so the alpha=0 return kurtosis is R_mean (1.0 frozen -> 3.0 deep disordered).
@@ -864,9 +871,6 @@ def calibrate_parameters(rets, J_empirical, target_vol=0.01,
         T0_search = np.geomspace(0.35*lam, 1.30*lam, 13)
     print(f"lambda_max(J) = {lam:.4f}")
     print(f"Scanning T0 in {T0_search.round(4)}")
-
-    kurtosis_by_T0 = {}
-    m_std_by_T0    = {}
 
     runs = []
     for i_T0,T0 in enumerate(T0_search):

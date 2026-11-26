@@ -20,6 +20,7 @@ import argparse
 import datetime
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -125,7 +126,9 @@ def network_table(rets, thresholds):
     rows = [f"mean pairwise correlation {C[iu].mean():.3f} (median {np.median(C[iu]):.3f})",
             "threshold  density  mean degree  lambda_max(J)  isolated stocks"]
     for th in thresholds:
-        J, _ = im.build_empirical_J(rets, threshold=th, verbose=False)
+        with warnings.catch_warnings():   # isolated stocks are counted in this table instead
+            warnings.simplefilter("ignore", UserWarning)
+            J, _ = im.build_empirical_J(rets, threshold=th, verbose=False)
         deg = np.count_nonzero(J, axis=1)
         dens = np.count_nonzero(np.triu(J, 1)) / len(iu[0])
         lam = np.linalg.eigvalsh(J).max() if dens > 0 else 0.0
