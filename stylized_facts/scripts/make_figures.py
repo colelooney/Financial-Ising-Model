@@ -215,6 +215,9 @@ def run_calibrations(rets, J, seeds, n_pilot, n_burn, log):
             "T0": res["T0"], "k": res["k"], "sigma0": res["sigma0"],
             "i_T0": res["selection"]["i_T0"], "table": tab,
             "runs": pd.DataFrame([{key: r[key] for key in run_keys} for r in res["runs"]]),
+            # raw traces, kept only until consensus_row re-measures s and eps at one k (REVIEW
+            # A2); main() drops them before figdata.pkl is written
+            "raw": raw_traces(res["runs"], J.shape[0]),
         }
         if n == 0:
             k_fix = res["k"] if res["k"] is not None else int(np.nanmedian(tab.k))
@@ -227,9 +230,39 @@ def run_calibrations(rets, J, seeds, n_pilot, n_burn, log):
     return cal
 
 
+def raw_traces(runs, N):
+    """Each run's m as the integer total magnetisation M = N m (int16 when it fits), grouped by
+    i_T0 in run order. Lossless: M / N reproduces the kernel's s.sum() / N exactly."""
+    dtype = np.int16 if N <= np.iinfo(np.int16).max else np.int32
+    raw = {}
+    for r in runs:
+        raw.setdefault(int(r["i_T0"]), []).append(np.rint(r["m"] * N).astype(dtype))
+    return {"N": N, "M": raw}
+
+
+def measure_at_k(entry, p, k):
+    """s and eps for table position p of one seed, re-measured at thinning interval k from the raw
+    traces, with the same runs and eps neighbours aggregate_by_T0 used."""
+    tab, raw = entry["table"], entry["raw"]
+    groups = [[{"m": M / raw["N"]} for M in raw["M"][int(i)]] for i in tab.i_T0]
+    s = [im.thinned_stats(r["m"], k, WINDOW)[1] for r in groups[p]]
+    s = [v for v in s if np.isfinite(v)]
+    s_mean = float(np.mean(s)) if s else np.nan
+    use = [q for q in (p - 1, p, p + 1) if 0 <= q < len(tab) and tab.valid_run.iloc[q]]
+    ln_T0 = np.log(tab.T0.to_numpy())
+    if not (tab.valid_run.iloc[p] and len(use) >= 2):
+        return s_mean, np.nan
+    eps, _ = im.eps_at_k([groups[q] for q in use], [ln_T0[q] for q in use], k, WINDOW)
+    return s_mean, float(eps)
+
+
 def consensus_row(cal):
     """The row that survives in the most seeds; ties go to the most negative mean eps upper bound.
-    k is the median over seeds, sigma0 and eps the means over seeds where they are defined."""
+    Only seeds where that row passed feed the deployed parameters (REVIEW A2). k is the lower
+    median of their k, so it is a clock at least one seed measured. sigma0 and eps must be
+    measured at the deployed k, since s depends on k: each passing seed's s and eps are
+    re-measured at k from its raw traces. A seed without raw traces (e.g. a table loaded from
+    disk) is used only if its own k equals the deployed k, and skipped otherwise."""
     tabs = [c["table"] for c in cal.values()]
     n_surv = sum((t.first_failure == "none").to_numpy().astype(int) for t in tabs)
     if n_surv.max() == 0:
@@ -238,13 +271,28 @@ def consensus_row(cal):
     ucb = [np.mean([t.eps_ucb.iloc[i] for t in tabs if t.first_failure.iloc[i] == "none"])
            for i in cand]
     i = int(cand[np.argmin(ucb)])
-    rows = [t.iloc[i] for t in tabs]
+    passing = [c for c in cal.values() if c["table"].first_failure.iloc[i] == "none"]
+    k = int(np.percentile([c["table"].k.iloc[i] for c in passing], 50, method="lower"))
+    s_by_seed, eps_by_seed = [], []
+    for c in cal.values():
+        row = c["table"].iloc[i]
+        if row.first_failure != "none":
+            s, eps = np.nan, np.nan
+        elif "raw" in c:
+            s, eps = measure_at_k(c, i, k)
+        elif int(row.k) == k:
+            s, eps = float(row.s_mean), float(row.eps_mean)
+        else:
+            s, eps = np.nan, np.nan
+        s_by_seed.append(s)
+        eps_by_seed.append(eps)
     return {
-        "i": i, "T0": float(rows[0].T0), "n_surv": int(n_surv[i]), "n_seeds": len(tabs),
-        "k": int(np.nanmedian([r.k for r in rows])),
-        "sigma0": float(np.nanmean([r.s_mean for r in rows])),
-        "eps": float(np.nanmean([r.eps_mean for r in rows])),
-        "eps_by_seed": [float(r.eps_mean) for r in rows],
+        "i": i, "T0": float(tabs[0].T0.iloc[i]), "n_surv": int(n_surv[i]), "n_seeds": len(tabs),
+        "k": k,
+        "sigma0": float(np.nanmean(s_by_seed)),
+        "eps": float(np.nanmean(eps_by_seed)),
+        "sigma0_by_seed": s_by_seed,
+        "eps_by_seed": eps_by_seed,   # at the deployed k; NaN where failed or not measured
     }
 
 
@@ -297,6 +345,8 @@ def compute(args, mode):
     with open(out / "calibration_log.txt", "w") as log:
         cal = run_calibrations(rets, J, args.seeds, mode["n_pilot"], mode["n_burn"], log)
     cons = consensus_row(cal)
+    for c in cal.values():
+        c.pop("raw", None)   # too large for figdata.pkl
 
     gains = sorted(set(GAINS) | {args.showcase_gain})
     dep = None
@@ -923,8 +973,9 @@ def write_summary(d, out):
             "## Recommended row (survives in the most seeds)", "",
             f"- T0 = {cons['T0']:.4f} = {cons['T0'] / lam:.3f} lambda_max, passing in "
             f"{cons['n_surv']} of {cons['n_seeds']} seeds",
-            f"- k = {cons['k']} sweeps/day (median over seeds), sigma0 = {cons['sigma0']:.4f}",
-            f"- eps = {cons['eps']:.3f} (by seed: "
+            f"- k = {cons['k']} sweeps/day (lower median over passing seeds), "
+            f"sigma0 = {cons['sigma0']:.4f} (mean over passing seeds, measured at this k)",
+            f"- eps = {cons['eps']:.3f} at this k (by seed: "
             + ", ".join("n/a" if np.isnan(e) else f"{e:.3f}" for e in cons["eps_by_seed"]) + ")",
             "- Linear stability of the feedback needs alpha < 1/|eps| = "
             f"{1 / abs(cons['eps']):.2f}",

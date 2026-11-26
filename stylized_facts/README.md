@@ -139,7 +139,7 @@ Every symbol with a physical or model meaning, as the code defines it. "Row" mea
 | Valid s share | ≥ 0.75 of runs | `select_T0(min_frac_s_valid=)` | Row check. |
 | Thinning check | \|AC1\| + 2·SE ≤ 0.10 | `select_T0(max_ac1=, ac1_sigma=)` | Row check: k makes days near-independent. |
 | ε check | ε + 2·SE < 0 | `select_T0(eps_sigma=)` | Row check: the feedback must amplify. |
-| Consensus over seeds | the row that passes in most seeds; ties to the most negative mean ε + 2·SE. k = median over seeds; σ0 and ε = means | `make_figures.consensus_row` | The (T0, k, σ0, ε) every downstream script uses, stored in `figdata.pkl`. |
+| Consensus over seeds | the row that passes in most seeds; ties to the most negative mean ε + 2·SE. Only seeds where that row passes count: k = their lower median (a measured clock); σ0 and ε = means over them, each re-measured at that k from the raw traces. (The committed `results/` were made with the older rule: median k, means over all seeds at each seed's own k.) | `make_figures.consensus_row` | The (T0, k, σ0, ε) every downstream script uses, stored in `figdata.pkl`. |
 | Loop gains | 0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5 (plus `--showcase-gain`, 0.5) | `make_figures.GAINS` | Feedback strengths simulated for fig6 and fig7. |
 | Deployment runs | 4 runs × 10,000 days, 500-day burn-in (`--quick`: 2 × 3,000) | `make_figures.FULL`, `simulate_deployed(n_burn=)` | Sample size behind each loop gain. Seeds are `[2026, gain index, run]`. |
 | T clip | [0.05, 20]·T0 | `simulate_deployed(T_clip=)` | Bounds on runaway feedback. |

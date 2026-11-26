@@ -639,6 +639,23 @@ def mean_se(values):
     values = np.asarray(values)
     return values.mean(), values.std(ddof=1)/np.sqrt(len(values))
 
+def eps_at_k(groups, ln_T0s, k, window):
+    """eps = d ln s / d ln T0 at thinning interval k: OLS of per-run ln s_k on ln T0.
+    groups: one list of runs (dicts with 'm') per temperature; ln_T0s: ln T0 of each group.
+    Returns (slope, SE)."""
+    x, y = [], []
+    for ln_T0, group in zip(ln_T0s, groups, strict=True):
+        for r in group:
+            _, s = thinned_stats(r['m'], k, window)
+            if np.isfinite(s) and s > 0:
+                x.append(ln_T0); y.append(np.log(s))
+    x, y = np.array(x), np.array(y)
+    X = np.column_stack([np.ones_like(x), x])
+    beta = np.linalg.lstsq(X, y, rcond=None)[0]
+    resid = y - X @ beta
+    cov = (resid @ resid / (len(y) - 2)) * np.linalg.inv(X.T @ X)
+    return beta[1], np.sqrt(cov[1, 1])
+
 def aggregate_by_T0(runs, n_pilot, window):
     """
     Collapses runs lists into one summary row per T0: equilibration check, pooled sigma_m/R/q/s, n_eff,
@@ -739,18 +756,8 @@ def aggregate_by_T0(runs, n_pilot, window):
         if not (T0_table.valid_run[p] and np.isfinite(k) and len(use) >= 2):
             eps_mean_col.append(np.nan); eps_se_col.append(np.nan); eps_rows_col.append('')
             continue
-        x, y = [], []
-        for q in use:
-            for r in groups[q]:
-                _, s = thinned_stats(r['m'], int(k), window)
-                if np.isfinite(s) and s > 0:
-                    x.append(ln_T0[q]); y.append(np.log(s))
-        x, y = np.array(x), np.array(y)
-        X = np.column_stack([np.ones_like(x), x])
-        beta = np.linalg.lstsq(X, y, rcond=None)[0]
-        resid = y - X @ beta
-        cov = (resid @ resid / (len(y) - 2)) * np.linalg.inv(X.T @ X)
-        eps_mean_col.append(beta[1]); eps_se_col.append(np.sqrt(cov[1, 1]))
+        eps, eps_se = eps_at_k([groups[q] for q in use], [ln_T0[q] for q in use], int(k), window)
+        eps_mean_col.append(eps); eps_se_col.append(eps_se)
         eps_rows_col.append(','.join(str(int(T0_table.i_T0[q])) for q in use))
 
     T0_table['eps_mean'] = eps_mean_col

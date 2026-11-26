@@ -575,3 +575,38 @@ For A1: implement option 1a.
 - `stylized_facts/src/ising_market/model.py`
 - `stylized_facts/tests/test_calibration.py` (xfail marker removed)
 - `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`
+
+## 2026-11-26: fix A2 (option 2c)
+
+### Prompt
+
+For A2: implement option 2c.
+
+### Steps
+
+1. `model.py`: factored the ε OLS out of `aggregate_by_T0` into `eps_at_k(groups, ln_T0s, k, window)`. Same arithmetic and order; the A13 singular-OLS behaviour is unchanged (its xfail still passes).
+2. `make_figures.py`:
+   - `raw_traces`: `run_calibrations` keeps each run's m as int16 M = N·m (lossless; about 21 MB per seed at 50,000 sweeps, 13 rows, 16 runs).
+   - `measure_at_k`: re-computes a row's s and ε at a given k from those traces, with the same runs and ε neighbours as `aggregate_by_T0`.
+   - `consensus_row`: row choice unchanged. Only seeds where the row passed count; k = their lower median (always a measured clock); σ0 and ε = means of the values re-measured at that k. A seed without raw traces counts only if its own k equals the deployed k. New keys `sigma0_by_seed`; `eps_by_seed` is now at the deployed k (NaN for failed seeds).
+   - `main` pops `"raw"` after `consensus_row`, so `figdata.pkl` doesn't grow. Summary text now says "lower median over passing seeds" and "measured at this k".
+3. Removed the two A2 xfail markers (test bodies unchanged). Updated the consensus row in `stylized_facts/README.md` and A2's status in `FAILURE_PLAN.md`.
+
+### Commands run
+
+| Command | Output |
+|---|---|
+| `uv run pytest stylized_facts/tests -q` | 100 passed, 32 xfailed in 27 s (was 98 / 34) |
+| `uv run ruff check stylized_facts/scripts/make_figures.py stylized_facts/tests/test_calibration.py` | All checks passed (after shortening one comment) |
+| scratch check: `run_calibrations` on Curie–Weiss N = 29, seeds 42–44, 6,000 sweeps | re-measuring at each seed's own k: max \|Δs\| = 1.1e-16, max \|Δε\| = 0. Chosen row 9, k = 24 in all seeds: new σ0 and ε equal the old ones. Seed 43, row 9: s = 0.5115 / 0.5200 / 0.5176 / 0.5259 at k = 12 / 24 / 26 / 48. With seed 44 given k = 26 and no raw traces, it is skipped (σ0 by seed: 0.5138, 0.5200, NaN). |
+
+### Impact
+
+- Committed `results/` were not regenerated. On re-run, the 29-stock deployment should be unchanged (all seeds pass with k = 18). The us100 one would change: seed 43 drops out and seed 44 (k = 258) is re-measured at k = 248. The new σ0 wasn't computed: the saved pickles have no raw traces, and the full us100 run is long.
+- Peak memory of `make_figures.py` grows by the raw traces (≈ 21 MB × seeds in FULL mode).
+
+### Files changed
+
+- `stylized_facts/src/ising_market/model.py`, `stylized_facts/scripts/make_figures.py`
+- `stylized_facts/tests/test_calibration.py` (two xfail markers removed)
+- `stylized_facts/README.md`, `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`

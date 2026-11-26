@@ -103,6 +103,8 @@ k = 18 and pass, so nothing changes.
 
 **Recommendation:** 2c. 2a is a fine first step.
 
+**Status (2026-11-26): 2c implemented.** `model.eps_at_k` is factored out of `aggregate_by_T0` (same arithmetic). `make_figures.run_calibrations` keeps each run's trace as int16 M = N·m (lossless) under `"raw"`. `consensus_row` uses only passing seeds, takes k as their lower median, and re-measures s and ε at that k (`measure_at_k`). A seed with no raw traces counts only if its own k equals the deployed k. `main` drops `"raw"` before `figdata.pkl` is written. Both xfail markers removed; suite 100 passed, 32 xfailed. Check on Curie–Weiss N = 29 with 3 seeds: re-measuring at each seed's own k reproduces its table (s to 1e-16, ε exactly). The committed `results/` were **not** regenerated, so they still use the old rule.
+
 ### 3. A3: J_ii enters the local field; no symmetry check; `lattice(L)` wrong for L ≤ 2
 **Tests:** `test_spin_known.py::test_diagonal_of_J_does_not_change_dynamics`, `::test_asymmetric_J_is_rejected`, `::test_lattice_small_L_has_four_bonds_per_site[1]`, `[2]`
 **Points of error:** `model.py:556-558` (`_metropolis_pilot`), `model.py:909-911` (`_deploy_kernel`),

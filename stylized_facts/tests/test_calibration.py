@@ -280,15 +280,11 @@ def test_consensus_row_single_seed(mf):
     assert cons["k"] == 10 and cons["sigma0"] == pytest.approx(0.1)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="REVIEW A2: k is the median over seeds, a clock no seed measured")
 def test_consensus_k_is_a_measured_clock(mf):
     cons = mf.consensus_row({42: seed_table(10, 0.1), 43: seed_table(30, 0.3)})
     assert cons["k"] in (10, 30)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="REVIEW A2: sigma0 and eps average in seeds where the row failed")
 def test_consensus_ignores_seeds_where_the_row_failed(mf):
     cal = {42: seed_table(10, 0.1), 43: seed_table(10, 0.1),
            44: seed_table(10, 5.0, eps=0.4, fail="eps_negative")}
