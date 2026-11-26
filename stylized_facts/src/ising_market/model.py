@@ -554,7 +554,8 @@ def _metropolis_pilot(J, T, spins, n_burn, n_record, seed):
             i = np.random.randint(N)
             f = 0.0
             for j in range(N):
-                f += J[i, j] * s[j]
+                if j != i:   # J_ii s_i^2 is a constant in H, so it can't enter dE (REVIEW A3)
+                    f += J[i, j] * s[j]
             dE = 2.0 * s[i] * f
             if dE <= 0.0 or np.random.random() < np.exp(-dE / T):
                 s[i] = -s[i]
@@ -915,7 +916,8 @@ def _deploy_kernel(J, T0, k, alpha, sigma0, spins, n_days, n_burn, seed, window,
             i = np.random.randint(N)
             f = 0.0
             for j in range(N):
-                f += J[i, j] * s[j]
+                if j != i:   # J_ii s_i^2 is a constant in H, so it can't enter dE (REVIEW A3)
+                    f += J[i, j] * s[j]
             dE = 2.0 * s[i] * f
             if dE <= 0.0 or np.random.random() < np.exp(-dE / T):
                 s[i] = -s[i]

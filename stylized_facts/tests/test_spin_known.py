@@ -231,9 +231,6 @@ def test_lattice_has_four_bonds_per_site(crm, L):
     np.testing.assert_allclose(J.sum(axis=1), 4.0)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="REVIEW A3: kernels include J_ii in the local field, so a diagonal "
-                          "changes the dynamics")
 def test_diagonal_of_J_does_not_change_dynamics(im):
     """J_ii s_i^2 is a constant in H, so the trajectory for a seed should not depend on it."""
     N = 8

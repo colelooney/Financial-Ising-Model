@@ -82,7 +82,7 @@ Every symbol with a physical or model meaning, as the code defines it. "Row" mea
 | noise edge | Marchenko–Pastur edge | (1 + √(N/T_days))² | Largest eigenvalue that pure noise would give for N stocks over T_days days; eigenvalues above it are treated as signal in fig1. | `make_figures.network_data` |
 | T | temperature | positive scalar | Noise in each agent's decision. Low T: agents copy their neighbours and the market locks into one sign. High T: agents act independently and m stays near 0. | kernels |
 | T0 | baseline temperature | chosen by `select_T0` | The operating point: the temperature with no volatility shock (σ = σ0). | calibration |
-| ΔE | energy change of a flip | 2 s_i Σ_j J_ij s_j | Cost of agent i disagreeing with its neighbours. Flipping against a strong consensus costs a lot. | kernels |
+| ΔE | energy change of a flip | 2 s_i Σ_{j≠i} J_ij s_j | Cost of agent i disagreeing with its neighbours. Flipping against a strong consensus costs a lot. | kernels |
 | Metropolis rule | update rule | flip if ΔE ≤ 0, else with probability e^(−ΔE/T) | Agents tend to align, with mistakes at rate set by T. | `_metropolis_pilot`, `_deploy_kernel` |
 | sweep | one sweep | N single-agent update attempts at random sites | One unit of model time: on average every agent gets one chance to change its mind. | kernels |
 | k | clock | Metropolis sweeps per trading day | How much the market "thinks" between daily prices. Too small and daily m values are correlated (spurious return autocorrelation); larger k costs run time. | calibration, deployment |

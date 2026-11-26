@@ -610,3 +610,35 @@ For A2: implement option 2c.
 - `stylized_facts/src/ising_market/model.py`, `stylized_facts/scripts/make_figures.py`
 - `stylized_facts/tests/test_calibration.py` (two xfail markers removed)
 - `stylized_facts/README.md`, `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`
+
+## 2026-11-26: fix A3 diagonal (option 3a)
+
+### Prompt
+
+For A3: implement 3a.
+
+### Steps
+
+1. Saved fixed-seed outputs of every kernel with a local-field loop, on three zero-diagonal networks (random J, N = 12; Curie–Weiss, N = 20; 4×4 lattice): `_metropolis_pilot`, `_deploy_kernel`, `_ours_kernel` (mappings 0, 1, 2), `_bornholdt_kernel`, `_krawiecki_kernel`. 21 arrays.
+2. In all five loops, `f += J[i, j] * s[j]` now runs only for `j != i` (model.py ×2, compare_return_models.py ×3). The cluster-bond loop already uses `j > i`.
+3. Removed the xfail marker from `test_diagonal_of_J_does_not_change_dynamics` (body unchanged). README's ΔE row now reads Σ_{j≠i}. Marked 3a done in FAILURE_PLAN.md.
+
+### Commands run
+
+| Command | Output |
+|---|---|
+| `uv run pytest stylized_facts/tests -q` | 101 passed, 31 xfailed in 29 s (was 100 / 32) |
+| scratch `kern.py` before and after, compared with `np.array_equal` | 21 of 21 arrays bit-identical |
+| `uv run ruff check stylized_facts/tests/test_spin_known.py` | All checks passed; no new ruff findings in the edited source files |
+
+### Impact
+
+- No committed result changes: `build_empirical_J`, `complete_J` and `lattice(L ≥ 3)` all have a zero diagonal, so dropping the j = i term (0.0 · s_i) changes no bit.
+- A J with a non-zero diagonal now gives the same dynamics as with a zero diagonal, as the Hamiltonian requires.
+- Not covered: the legacy `FinancialIsingModel.glauber_energy` uses `neighbors` built from `J[i] > 0`, so it still includes a positive J_ii. 3d (asymmetric J) and 3e (`lattice(L ≤ 2)`) remain xfail.
+
+### Files changed
+
+- `stylized_facts/src/ising_market/model.py`, `stylized_facts/scripts/compare_return_models.py`
+- `stylized_facts/tests/test_spin_known.py` (xfail marker removed)
+- `stylized_facts/README.md`, `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`

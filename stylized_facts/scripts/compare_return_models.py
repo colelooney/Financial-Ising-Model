@@ -182,7 +182,8 @@ def _ours_kernel(J, T0, k, alpha, sigma0, mapping, act, n_days, n_burn, seed, wi
             i = np.random.randint(N)
             f = 0.0
             for j in range(N):
-                f += J[i, j] * s[j]
+                if j != i:   # J_ii s_i^2 is a constant in H, so it can't enter dE (REVIEW A3)
+                    f += J[i, j] * s[j]
             dE = 2.0 * s[i] * f
             if dE <= 0.0 or np.random.random() < np.exp(-dE / T):
                 s[i] = -s[i]
@@ -243,7 +244,8 @@ def _bornholdt_kernel(J, T, alpha_b, n_days, n_burn, seed):
             i = np.random.randint(N)
             f = 0.0
             for j in range(N):
-                f += J[i, j] * s[j]
+                if j != i:   # J_ii s_i^2 is a constant in H, so it can't enter dE (REVIEW A3)
+                    f += J[i, j] * s[j]
             h = f - alpha_b * s[i] * abs(tot / N)
             new = 1.0 if np.random.random() < 1.0 / (1.0 + np.exp(-2.0 * h / T)) else -1.0
             if new != s[i]:
@@ -272,7 +274,8 @@ def _krawiecki_kernel(J, lam, A, h, n_days, n_burn, seed):
         for i in range(N):
             f = 0.0
             for j in range(N):
-                f += J[i, j] * s[j]
+                if j != i:   # J_ii s_i^2 is a constant in H, so it can't enter dE (REVIEW A3)
+                    f += J[i, j] * s[j]
             field = A * xi * f / lam + h * (2.0 * np.random.random() - 1.0)
             new[i] = 1.0 if np.random.random() < 1.0 / (1.0 + np.exp(-2.0 * field)) else -1.0
         for i in range(N):
