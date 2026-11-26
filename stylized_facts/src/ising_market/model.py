@@ -667,8 +667,9 @@ def aggregate_by_T0(runs, n_pilot, window):
         for r in group:
             r['ac1_k'], r['s_k'] = thinned_stats(r['m'], k, window) if np.isfinite(k) else (np.nan, np.nan)
 
-        # equilibriation check
-        equilibrated = True
+        # equilibriation check. With fewer than 2 runs per start the SE is NaN and the comparison
+        # below is always False, so agreement can't be shown: fail closed (REVIEW A1).
+        equilibrated = len(random_runs) >= 2 and len(up_runs) >= 2
         for key in ("sigma_m", 'R'):
             m_r, se_r = mean_se([r[key] for r in random_runs])
             m_u, se_u = mean_se([r[key] for r in up_runs])

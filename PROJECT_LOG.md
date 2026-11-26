@@ -504,3 +504,74 @@ Using stylized_facts/REVIEW.md, write pytest functions into stylized_facts/tests
 
 - The root `testpaths = ["tests"]` still doesn't point here (D6), so pass `stylized_facts/tests` explicitly.
 - `conftest.py` is shared with `test_loose.py`. It defines only new fixture names (`im`, `crm`, `mf`, `gx`, `kuf`), and test_loose.py still passes.
+
+## 2026-11-26: diagnosis and fix options for the failing stylized_facts tests
+
+### Prompt
+
+For each failing stylized_facts pytest, find the point of error, diagnose and categorise it, and plan alternative fixes with their physical backing and impact.
+
+### Steps
+
+1. Ran the suite: nothing fails outright. The 35 "failures" are the strict xfails from the 2026-11-01 session.
+2. Read REVIEW.md, the four test files and the code each xfail targets (`model.py`, `make_figures.py`, `compare_return_models.py`, `garch_x_breadth.py`, `k_under_feedback.py`, `pyproject.toml`).
+3. Ran a scratch probe (outside the repo) to get the wrong values directly, and read `results/*/figdata.pkl` to see which items affect committed results.
+4. Wrote `stylized_facts/FAILURE_PLAN.md`: 23 items covering 35 tests, each with point of error, category, options, backing, impact and whether the option is compatible with the test as written.
+
+### Commands run
+
+| Command | Output |
+|---|---|
+| `uv run pytest tests -q -rA` (in stylized_facts/) | 97 passed, 35 xfailed in 29 s |
+| `uv run pytest stylized_facts/tests -q`, and bare `uv run pytest` (root) | 97 passed, 35 xfailed both ways (bare run finds the tests although `testpaths` is wrong) |
+| scratch probe (`uv run python -I <scratchpad>/probe/probe.py`) | A11: tau_int = −0.4999, converged, k = −1. A10: tau 0, z inf. A1: SE of one value NaN. A3: J_ii = 0.3 changes 90 % of m; lattice(1) diag 1, lattice(2) row sums 2. A13: LinAlgError, neighbour has 14 thinned points. A14: row T = 2 uses rows '1,2', eps −2.079 vs −1.386. A17: SE(a) 0 at the bound vs 0.0142 at a = 0.03. A16: decile edges repeat (6 distinct m² values). A15: IndexError / 0.0025 / `high <= 0`. |
+| read `figdata.pkl` (29-stock and us100) | min tau_int over all saved runs 0.89 (no run < 0.5). us100 chosen row: k = 248, 248, 258; seed 43 failed it; σ0 0.5642 vs 0.5634 over passing seeds. 29-stock: k = 18 in all seeds. Saved `runs` keep no raw m. |
+| AST check of `TICKERS` | duplicates WM (1045, 1091), TWX and CMCSA (1074, 1107) |
+
+### Findings
+
+- No syntax errors. Categories: physics/model (A3, A4, A5), estimator (A10, A11, A16, A17), pipeline logic (A1, A2, A6, A14), input validation (A3 asymmetry, A8, A9, B8), numerical edge cases (A13, A15), reproducibility (A21, A22), legacy (A18), data (A19), packaging/config (A20, D1, D6).
+- Only A2 changes a committed number (us100 σ0 by −0.14 % if failed seeds are excluded). A21/A22 fixes would change every random stream on re-run.
+- Several options conflict with the pinned exception type (e.g. raising ValueError where the test expects AssertionError); these are marked in the plan.
+- A20's lazy yfinance import would break the A19 test's `monkeypatch.setattr(im.yf, ...)` unless done through a module `__getattr__`.
+
+### Files changed
+
+- `stylized_facts/FAILURE_PLAN.md` (new)
+- `PROJECT_LOG.md` (this entry)
+
+### Open items
+
+- Decisions left to the user: A6 (return κ vs drop the claim), A17 (finite one-sided SE vs NaN at a bound), A3 with L = 1, A22 common random numbers, keeping the legacy class.
+- A16's effect on the committed garch_x figures was not checked.
+
+## 2026-11-26: fix A1 (option 1a)
+
+### Prompt
+
+For A1: implement option 1a.
+
+### Steps
+
+1. `model.py` `aggregate_by_T0`: the equilibration flag now starts as `len(random_runs) >= 2 and len(up_runs) >= 2` instead of `True`. With one run per start the SE is NaN, the disagreement test can never fire, and the row now fails closed.
+2. Removed the `xfail(strict=True)` marker from `test_equilibration_fails_when_starts_disagree_with_one_seed` (the fix made it XPASS, which strict mode reports as a failure). The test body is unchanged.
+3. Marked A1 as done in `stylized_facts/FAILURE_PLAN.md`.
+
+### Commands run
+
+| Command | Output |
+|---|---|
+| `uv run pytest stylized_facts/tests -q` | 98 passed, 34 xfailed in 29 s (was 97 / 35) |
+| `uv run ruff check stylized_facts/tests/test_calibration.py` | All checks passed |
+| `uv run ruff check stylized_facts/src/ising_market/model.py`, before and after | same pre-existing report; nothing new |
+
+### Impact
+
+- Committed results are unchanged: every calibration in `results/` uses 8 seeds, so each start has 8 runs.
+- Any calibration with `n_seeds = 1` now selects no row (`first_failure = equilibrated` everywhere).
+
+### Files changed
+
+- `stylized_facts/src/ising_market/model.py`
+- `stylized_facts/tests/test_calibration.py` (xfail marker removed)
+- `stylized_facts/FAILURE_PLAN.md`, `PROJECT_LOG.md`

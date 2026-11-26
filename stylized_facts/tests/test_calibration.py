@@ -103,8 +103,6 @@ def test_equilibration_fails_when_starts_disagree(im):
     assert not im.aggregate_by_T0(runs, 20_000, 20).equilibrated[0]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="REVIEW A1: with one run per start the SE is NaN and the check passes")
 def test_equilibration_fails_when_starts_disagree_with_one_seed(im):
     g = np.random.default_rng(0)
     runs = [run_dict(im, 1.0, 0, 0, "random", centred(g.standard_normal(20_000))),
